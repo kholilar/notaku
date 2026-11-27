@@ -431,12 +431,42 @@
         function generateInvoiceNumber(type) {
             const prefixes = { service: 'SRV', sales: 'INV', digital: 'DIG' };
             const datePart = getTodayISO().replace(/-/g, '');
+            const prefixPattern = `${prefixes[type]}-${datePart}-`;
+
+            // Hitung nomor urut tertinggi dari riwayat transaksi yang sudah tersimpan hari ini
+            let maxFromHistory = 0;
+            if (Array.isArray(invoiceHistory)) {
+                invoiceHistory.forEach(item => {
+                    if (item.type === type && typeof item.number === 'string' && item.number.startsWith(prefixPattern)) {
+                        const seqStr = item.number.slice(prefixPattern.length);
+                        const seqNum = parseInt(seqStr, 10);
+                        if (!isNaN(seqNum) && seqNum > maxFromHistory) {
+                            maxFromHistory = seqNum;
+                        }
+                    }
+                });
+            }
+
+            const nextNum = maxFromHistory + 1;
             const counters = JSON.parse(localStorage.getItem(STORAGE_KEYS.COUNTER)) || {};
-            const key = `${type}_${datePart}`;
-            const nextNum = (counters[key] || 0) + 1;
-            counters[key] = nextNum;
+            counters[`${type}_${datePart}`] = nextNum;
             localStorage.setItem(STORAGE_KEYS.COUNTER, JSON.stringify(counters));
-            return `${prefixes[type]}-${datePart}-${String(nextNum).padStart(3, '0')}`;
+
+            return `${prefixPattern}${String(nextNum).padStart(3, '0')}`;
+        }
+
+        let isNumberLocked = { service: true, sales: true, digital: true };
+
+        function toggleNumberLock(type) {
+            isNumberLocked[type] = !isNumberLocked[type];
+            renderForm();
+        }
+
+        function regenerateAutoNumber(type) {
+            formStates[type].number = generateInvoiceNumber(type);
+            renderForm();
+            renderPreview();
+            showToast(`Nomor otomatis diperbarui: ${formStates[type].number}`, 'info');
         }
 
         const formStates = {
@@ -701,8 +731,18 @@
                 container.innerHTML = `
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">No. Nota Servis</label>
-                            <input type="text" value="${escapeHTML(state.number)}" oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[11px] font-semibold text-slate-600">No. Nota Servis <span class="text-[10px] font-normal text-emerald-600">(Otomatis)</span></label>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="regenerateAutoNumber('service')" class="text-[10px] text-brand-600 hover:text-brand-700 font-semibold" title="Generate Ulang Nomor Urut Berikutnya">
+                                        <i class="fa-solid fa-arrows-rotate"></i> Auto
+                                    </button>
+                                    <button type="button" onclick="toggleNumberLock('service')" class="text-[10px] text-slate-400 hover:text-slate-700" title="${isNumberLocked.service ? 'Buka kunci untuk edit manual' : 'Kunci nomor otomatis'}">
+                                        <i class="fa-solid ${isNumberLocked.service ? 'fa-lock' : 'fa-lock-open text-amber-600'}"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="text" value="${escapeHTML(state.number)}" ${isNumberLocked.service ? 'readonly' : ''} oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold ${isNumberLocked.service ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white text-slate-900'} border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none">
                         </div>
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Pengerjaan</label>
@@ -822,8 +862,18 @@
                 container.innerHTML = `
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">No. Nota Penjualan</label>
-                            <input type="text" value="${escapeHTML(state.number)}" oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold bg-slate-50 border border-slate-200 rounded-xl">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[11px] font-semibold text-slate-600">No. Nota Penjualan <span class="text-[10px] font-normal text-emerald-600">(Otomatis)</span></label>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="regenerateAutoNumber('sales')" class="text-[10px] text-brand-600 hover:text-brand-700 font-semibold" title="Generate Ulang Nomor Urut Berikutnya">
+                                        <i class="fa-solid fa-arrows-rotate"></i> Auto
+                                    </button>
+                                    <button type="button" onclick="toggleNumberLock('sales')" class="text-[10px] text-slate-400 hover:text-slate-700" title="${isNumberLocked.sales ? 'Buka kunci untuk edit manual' : 'Kunci nomor otomatis'}">
+                                        <i class="fa-solid ${isNumberLocked.sales ? 'fa-lock' : 'fa-lock-open text-amber-600'}"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="text" value="${escapeHTML(state.number)}" ${isNumberLocked.sales ? 'readonly' : ''} oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold ${isNumberLocked.sales ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white text-slate-900'} border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none">
                         </div>
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Transaksi</label>
@@ -925,8 +975,18 @@
                 container.innerHTML = `
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">No. Invoice Digital</label>
-                            <input type="text" value="${escapeHTML(state.number)}" oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold bg-slate-50 border border-slate-200 rounded-xl">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[11px] font-semibold text-slate-600">No. Invoice Digital <span class="text-[10px] font-normal text-emerald-600">(Otomatis)</span></label>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="regenerateAutoNumber('digital')" class="text-[10px] text-brand-600 hover:text-brand-700 font-semibold" title="Generate Ulang Nomor Urut Berikutnya">
+                                        <i class="fa-solid fa-arrows-rotate"></i> Auto
+                                    </button>
+                                    <button type="button" onclick="toggleNumberLock('digital')" class="text-[10px] text-slate-400 hover:text-slate-700" title="${isNumberLocked.digital ? 'Buka kunci untuk edit manual' : 'Kunci nomor otomatis'}">
+                                        <i class="fa-solid ${isNumberLocked.digital ? 'fa-lock' : 'fa-lock-open text-amber-600'}"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="text" value="${escapeHTML(state.number)}" ${isNumberLocked.digital ? 'readonly' : ''} oninput="updateField('number', this.value)" class="w-full px-3 py-2 text-xs font-mono font-semibold ${isNumberLocked.digital ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white text-slate-900'} border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none">
                         </div>
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Tagihan</label>
