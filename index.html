@@ -146,7 +146,12 @@
                         NT
                     </div>
                     <div>
-                        <h1 id="nav-store-name" class="font-bold text-slate-900 text-base sm:text-lg leading-tight">NotaIT Pro</h1>
+                        <div class="flex items-center gap-2">
+                            <h1 id="nav-store-name" class="font-bold text-slate-900 text-base sm:text-lg leading-tight">NotaIT Pro</h1>
+                            <span id="db-status-badge" onclick="openSettingsModal()" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-colors" title="Klik untuk mengatur URL Google Sheets API">
+                                <i class="fa-solid fa-hard-drive"></i> Mode Lokal
+                            </span>
+                        </div>
                         <p class="text-xs text-slate-500">Sistem Invoice Servis, Retail & Cloud</p>
                     </div>
                 </div>
@@ -230,9 +235,9 @@
 
                     <!-- Primary Actions -->
                     <div class="flex flex-wrap items-center gap-2">
-                        <button onclick="saveToHistory()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-all shadow-sm">
+                        <button onclick="saveToHistory()" id="btn-save-history" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-all shadow-sm">
                             <i class="fa-solid fa-floppy-disk"></i>
-                            <span>Simpan</span>
+                            <span id="btn-save-label">Simpan</span>
                         </button>
                         <button onclick="sendToWhatsApp()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all shadow-sm">
                             <i class="fa-brands fa-whatsapp text-sm"></i>
@@ -264,9 +269,12 @@
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
                     <div>
                         <h2 class="text-lg font-bold text-slate-900">Riwayat Nota & Invoice Tersimpan</h2>
-                        <p class="text-xs text-slate-500">Data tersimpan aman di penyimpanan lokal browser Anda. Gunakan fitur Backup JSON untuk memindahkan data antar perangkat.</p>
+                        <p id="history-subtitle" class="text-xs text-slate-500">Data tersimpan aman di penyimpanan lokal browser Anda. Sambungkan Google Sheets di menu Profil Toko untuk sinkronisasi cloud.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="syncFromGoogleSheet(true)" id="btn-sync-sheet" class="hidden px-3 py-2 text-xs font-semibold border border-emerald-200 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center gap-1.5" title="Tarik data terbaru dari Google Spreadsheet">
+                            <i class="fa-solid fa-rotate"></i> Sinkron Sheet
+                        </button>
                         <button onclick="exportBackupJSON()" class="px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-1.5" title="Unduh Cadangan Data">
                             <i class="fa-solid fa-download text-brand-600"></i> Backup
                         </button>
@@ -365,10 +373,17 @@
                     <label class="block font-semibold text-slate-700 mb-1">Catatan Kaki / Syarat & Ketentuan Garansi</label>
                     <textarea id="set-terms" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
                 </div>
+                <div class="pt-3 border-t border-slate-200">
+                    <label class="block font-semibold text-emerald-700 mb-1">
+                        <i class="fa-solid fa-table mr-1"></i> URL API Google Apps Script (Database Spreadsheet)
+                    </label>
+                    <input type="url" id="set-gas-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 font-mono text-[11px] border border-emerald-300 bg-emerald-50/40 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    <p class="text-[11px] text-slate-500 mt-1">Tempelkan URL Web App (`/exec`) dari Google Apps Script agar riwayat nota otomatis tersimpan di Google Spreadsheet. Kosongkan jika hanya memakai penyimpanan lokal.</p>
+                </div>
             </div>
             <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100">Batal</button>
-                <button onclick="saveStoreSettings()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 shadow-sm">Simpan Profil</button>
+                <button onclick="saveStoreSettings()" id="btn-save-settings" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 shadow-sm">Simpan Profil</button>
             </div>
         </div>
     </div>
@@ -391,12 +406,99 @@
     <!-- APPLICATION JAVASCRIPT -->
     <script>
         // ==========================================
-        // 1. STATE MANAGEMENT & DEFAULT CONFIG
+        // 2. FORMATTING UTILITIES & TAB CONTROLLER
         // ==========================================
+        function formatRupiah(amount) {
+            const num = Number(amount) || 0;
+            return 'Rp ' + num.toLocaleString('id-ID');
+        }
+
+        function formatDateIndo(isoStr) {
+            if (!isoStr) return '-';
+            const clean = String(isoStr).replace(/^'/, '');
+            const parts = clean.split('-');
+            if (parts.length !== 3) return clean;
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            const monthIdx = parseInt(parts[1], 10) - 1;
+            return `${parts[2]} ${months[monthIdx] || parts[1]} ${parts[0]}`;
+        }
+
+        function escapeHTML(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 text-white border-slate-700',
+                info: 'bg-brand-600 text-white border-brand-500',
+                error: 'bg-red-600 text-white border-red-500'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                info: 'fa-circle-info text-white',
+                error: 'fa-circle-exclamation text-white'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.success}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                btn.className = 'nav-tab flex items-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap';
+            });
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            if (activeBtn) {
+                activeBtn.className = 'nav-tab flex items-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap bg-white text-brand-600 shadow-sm';
+            }
+
+            const editorView = document.getElementById('editor-view');
+            const historyView = document.getElementById('history-view');
+
+            if (tab === 'history') {
+                editorView.classList.add('hidden');
+                historyView.classList.remove('hidden');
+                renderHistory();
+            } else {
+                historyView.classList.add('hidden');
+                editorView.classList.remove('hidden');
+
+                if (tab === 'digital' && (paperFormat === 'thermal80' || paperFormat === 'thermal58')) {
+                    setPaperFormat('a4');
+                }
+
+                updateFormHeader(tab);
+                renderForm();
+                renderPreview();
+            }
+        }
+
+        // ==========================================
+        // 3. GOOGLE SHEETS SYNC, HISTORY & JSON BACKUP
+        // ==========================================
+        const DEFAULT_GAS_API_URL = ''; // Opsional: isi langsung URL /exec di sini agar permanen untuk semua perangkat
+
         const STORAGE_KEYS = {
             STORE: 'notait_store_profile_v1',
             HISTORY: 'notait_history_v1',
-            COUNTER: 'notait_counters_v1'
+            COUNTER: 'notait_counters_v1',
+            GAS_URL: 'notait_gas_api_url_v1'
         };
 
         const defaultStoreProfile = {
@@ -412,6 +514,7 @@
 
         let storeProfile = JSON.parse(localStorage.getItem(STORAGE_KEYS.STORE)) || { ...defaultStoreProfile };
         let invoiceHistory = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY)) || [];
+        let gasApiUrl = (localStorage.getItem(STORAGE_KEYS.GAS_URL) || DEFAULT_GAS_API_URL || '').trim();
         let activeTab = 'service'; // 'service' | 'sales' | 'digital' | 'history'
         let paperFormat = 'a4'; // 'a4' | 'a5' | 'thermal80' | 'thermal58'
 
@@ -547,87 +650,149 @@
         }
 
         // ==========================================
-        // 2. FORMATTING UTILITIES
+        // 9. GOOGLE SHEETS SYNC, HISTORY & JSON BACKUP
         // ==========================================
-        function formatRupiah(amount) {
-            const num = Number(amount) || 0;
-            return 'Rp ' + num.toLocaleString('id-ID');
+        function updateDatabaseIndicator() {
+            const badge = document.getElementById('db-status-badge');
+            const saveLabel = document.getElementById('btn-save-label');
+            const syncBtn = document.getElementById('btn-sync-sheet');
+            const subtitle = document.getElementById('history-subtitle');
+
+            if (gasApiUrl) {
+                if (badge) {
+                    badge.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors';
+                    badge.innerHTML = '<i class="fa-solid fa-table"></i> Google Sheets';
+                }
+                if (saveLabel) saveLabel.textContent = 'Simpan ke Sheet';
+                if (syncBtn) syncBtn.classList.remove('hidden');
+                if (subtitle) subtitle.textContent = 'Database terhubung langsung dengan Google Spreadsheet Anda (dengan cadangan lokal otomatis).';
+            } else {
+                if (badge) {
+                    badge.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-colors';
+                    badge.innerHTML = '<i class="fa-solid fa-hard-drive"></i> Mode Lokal';
+                }
+                if (saveLabel) saveLabel.textContent = 'Simpan';
+                if (syncBtn) syncBtn.classList.add('hidden');
+                if (subtitle) subtitle.textContent = 'Data tersimpan di penyimpanan lokal browser. Klik lencana "Mode Lokal" di atas untuk menyambungkan Google Sheets.';
+            }
         }
 
-        function formatDateIndo(isoStr) {
-            if (!isoStr) return '-';
-            const parts = isoStr.split('-');
-            if (parts.length !== 3) return isoStr;
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-            const monthIdx = parseInt(parts[1], 10) - 1;
-            return `${parts[2]} ${months[monthIdx] || parts[1]} ${parts[0]}`;
-        }
-
-        function escapeHTML(str) {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
-
-        function showToast(message, type = 'success') {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            const colors = {
-                success: 'bg-slate-900 text-white border-slate-700',
-                info: 'bg-brand-600 text-white border-brand-500',
-                error: 'bg-red-600 text-white border-red-500'
-            };
-            const icons = {
-                success: 'fa-circle-check text-emerald-400',
-                info: 'fa-circle-info text-white',
-                error: 'fa-circle-exclamation text-white'
-            };
-            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.success}`;
-            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHTML(message)}</span>`;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                toast.style.transform = 'translateY(8px)';
-                setTimeout(() => toast.remove(), 300);
-            }, 3000);
-        }
-
-        // ==========================================
-        // 3. TAB & NAVIGATION CONTROLLER
-        // ==========================================
-        function switchTab(tab) {
-            activeTab = tab;
-
-            document.querySelectorAll('.nav-tab').forEach(btn => {
-                btn.className = 'nav-tab flex items-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap';
+        async function callGasApi(payload) {
+            if (!gasApiUrl) return null;
+            const response = await fetch(gasApiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
             });
-            const activeBtn = document.getElementById(`tab-${tab}`);
-            if (activeBtn) {
-                activeBtn.className = 'nav-tab flex items-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap bg-white text-brand-600 shadow-sm';
+            if (!response.ok) {
+                throw new Error('HTTP Error ' + response.status);
+            }
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Gagal memproses permintaan di Google Sheets');
+            }
+            return data;
+        }
+
+        async function syncFromGoogleSheet(notify = false) {
+            if (!gasApiUrl) return;
+            const syncBtn = document.getElementById('btn-sync-sheet');
+            const origHtml = syncBtn ? syncBtn.innerHTML : '';
+            if (syncBtn) {
+                syncBtn.disabled = true;
+                syncBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyinkron...';
             }
 
-            const editorView = document.getElementById('editor-view');
-            const historyView = document.getElementById('history-view');
-
-            if (tab === 'history') {
-                editorView.classList.add('hidden');
-                historyView.classList.remove('hidden');
-                renderHistory();
-            } else {
-                historyView.classList.add('hidden');
-                editorView.classList.remove('hidden');
-
-                if (tab === 'digital' && (paperFormat === 'thermal80' || paperFormat === 'thermal58')) {
-                    setPaperFormat('a4');
+            try {
+                const response = await fetch(gasApiUrl, { method: 'GET' });
+                const data = await response.json();
+                if (data && data.success) {
+                    if (Array.isArray(data.history)) {
+                        invoiceHistory = data.history;
+                        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
+                        updateHistoryBadge();
+                        if (activeTab === 'history') renderHistory();
+                    }
+                    if (data.profile && data.profile.name) {
+                        storeProfile = { ...defaultStoreProfile, ...data.profile };
+                        localStorage.setItem(STORAGE_KEYS.STORE, JSON.stringify(storeProfile));
+                        applyStoreBranding();
+                        if (activeTab !== 'history') renderPreview();
+                    }
+                    // Perbarui nomor otomatis agar mengikuti urutan terbaru dari Spreadsheet
+                    ['service', 'sales', 'digital'].forEach(t => {
+                        if (!formStates[t].id) {
+                            formStates[t].number = generateInvoiceNumber(t);
+                        }
+                    });
+                    if (activeTab !== 'history') {
+                        renderForm();
+                        renderPreview();
+                    }
+                    if (notify) showToast('Database berhasil disinkronkan dari Google Sheets!');
                 }
+            } catch (err) {
+                console.warn('Sync Google Sheets gagal:', err);
+                if (notify) showToast('Gagal terhubung ke Google Sheets: ' + err.message, 'error');
+            } finally {
+                if (syncBtn) {
+                    syncBtn.disabled = false;
+                    syncBtn.innerHTML = origHtml;
+                }
+            }
+        }
 
-                updateFormHeader(tab);
-                renderForm();
-                renderPreview();
+        async function saveToHistory() {
+            const btn = document.getElementById('btn-save-history');
+            const origHtml = btn.innerHTML;
+            const state = JSON.parse(JSON.stringify(formStates[activeTab]));
+            const totals = calculateTotals(activeTab, state);
+
+            const record = {
+                id: state.id || 'ID-' + Date.now(),
+                type: activeTab,
+                number: state.number,
+                date: state.date,
+                customerName: (activeTab === 'digital' ? state.clientName : state.customerName) || 'Pelanggan Umum',
+                customerPhone: (activeTab === 'digital' ? state.clientPhone : state.customerPhone) || '',
+                summary: buildSummaryText(activeTab, state),
+                total: totals.grandTotal,
+                status: activeTab === 'service' ? state.status : state.paymentStatus,
+                savedAt: new Date().toISOString(),
+                payload: state
+            };
+
+            // Simpan ke cadangan lokal terlebih dahulu
+            const existingIndex = invoiceHistory.findIndex(item => item.id === record.id || item.number === record.number);
+            if (existingIndex >= 0) {
+                invoiceHistory[existingIndex] = record;
+            } else {
+                formStates[activeTab].id = record.id;
+                invoiceHistory.unshift(record);
+            }
+            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
+            updateHistoryBadge();
+
+            // Jika terhubung ke Google Sheets, kirim ke Spreadsheet
+            if (gasApiUrl) {
+                try {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+                    const res = await callGasApi({ action: 'saveInvoice', record: record });
+                    if (res && Array.isArray(res.history)) {
+                        invoiceHistory = res.history;
+                        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
+                        updateHistoryBadge();
+                    }
+                    showToast(`Nota ${record.number} tersimpan ke Google Spreadsheet!`);
+                } catch (err) {
+                    showToast(`Tersimpan lokal, namun gagal ke Sheet: ${err.message}`, 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            } else {
+                showToast(existingIndex >= 0 ? `Nota ${record.number} berhasil diperbarui!` : `Nota ${record.number} tersimpan di riwayat!`);
             }
         }
 
@@ -1747,37 +1912,6 @@
         // ==========================================
         // 9. HISTORY PERSISTENCE & JSON BACKUP/RESTORE
         // ==========================================
-        function saveToHistory() {
-            const state = JSON.parse(JSON.stringify(formStates[activeTab]));
-            const totals = calculateTotals(activeTab, state);
-
-            const record = {
-                id: state.id || 'ID-' + Date.now(),
-                type: activeTab,
-                number: state.number,
-                date: state.date,
-                customerName: (activeTab === 'digital' ? state.clientName : state.customerName) || 'Pelanggan Umum',
-                summary: buildSummaryText(activeTab, state),
-                total: totals.grandTotal,
-                status: activeTab === 'service' ? state.status : state.paymentStatus,
-                savedAt: new Date().toISOString(),
-                payload: state
-            };
-
-            const existingIndex = invoiceHistory.findIndex(item => item.id === record.id || item.number === record.number);
-            if (existingIndex >= 0) {
-                invoiceHistory[existingIndex] = record;
-                showToast(`Nota ${record.number} berhasil diperbarui!`);
-            } else {
-                formStates[activeTab].id = record.id;
-                invoiceHistory.unshift(record);
-                showToast(`Nota ${record.number} tersimpan di riwayat!`);
-            }
-
-            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
-            updateHistoryBadge();
-        }
-
         function exportBackupJSON() {
             const backupPayload = {
                 app: 'NotaIT Pro',
@@ -1920,13 +2054,39 @@
             const modal = document.getElementById('confirm-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            document.getElementById('confirm-yes-btn').onclick = () => {
-                invoiceHistory = invoiceHistory.filter(i => i.id !== pendingDeleteId);
-                localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
-                updateHistoryBadge();
-                renderHistory();
-                closeConfirmModal();
-                showToast('Nota dihapus dari riwayat', 'info');
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = async () => {
+                const targetId = pendingDeleteId;
+                if (gasApiUrl) {
+                    try {
+                        yesBtn.disabled = true;
+                        yesBtn.textContent = 'Menghapus...';
+                        const res = await callGasApi({ action: 'deleteInvoice', id: targetId });
+                        if (res && Array.isArray(res.history)) {
+                            invoiceHistory = res.history;
+                        } else {
+                            invoiceHistory = invoiceHistory.filter(i => i.id !== targetId);
+                        }
+                        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
+                        updateHistoryBadge();
+                        renderHistory();
+                        closeConfirmModal();
+                        showToast('Nota dihapus dari Google Spreadsheet', 'info');
+                    } catch (err) {
+                        closeConfirmModal();
+                        showToast('Gagal menghapus di Sheet: ' + err.message, 'error');
+                    } finally {
+                        yesBtn.disabled = false;
+                        yesBtn.textContent = 'Ya, Hapus';
+                    }
+                } else {
+                    invoiceHistory = invoiceHistory.filter(i => i.id !== targetId);
+                    localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(invoiceHistory));
+                    updateHistoryBadge();
+                    renderHistory();
+                    closeConfirmModal();
+                    showToast('Nota dihapus dari riwayat', 'info');
+                }
             };
         }
 
@@ -1949,6 +2109,7 @@
             document.getElementById('set-address').value = storeProfile.address;
             document.getElementById('set-bank').value = storeProfile.bank;
             document.getElementById('set-terms').value = storeProfile.terms;
+            document.getElementById('set-gas-url').value = gasApiUrl;
 
             const modal = document.getElementById('settings-modal');
             modal.classList.remove('hidden');
@@ -1961,7 +2122,10 @@
             modal.classList.remove('flex');
         }
 
-        function saveStoreSettings() {
+        async function saveStoreSettings() {
+            const btn = document.getElementById('btn-save-settings');
+            const origText = btn.textContent;
+
             storeProfile = {
                 name: document.getElementById('set-name').value.trim() || defaultStoreProfile.name,
                 initials: (document.getElementById('set-initials').value.trim() || 'NT').toUpperCase(),
@@ -1972,11 +2136,37 @@
                 bank: document.getElementById('set-bank').value.trim(),
                 terms: document.getElementById('set-terms').value.trim()
             };
+
+            const newGasUrl = document.getElementById('set-gas-url').value.trim();
+            const isUrlChanged = newGasUrl !== gasApiUrl;
+            gasApiUrl = newGasUrl;
+
             localStorage.setItem(STORAGE_KEYS.STORE, JSON.stringify(storeProfile));
+            localStorage.setItem(STORAGE_KEYS.GAS_URL, gasApiUrl);
+            updateDatabaseIndicator();
             applyStoreBranding();
+
+            if (gasApiUrl) {
+                try {
+                    btn.disabled = true;
+                    btn.textContent = 'Menyimpan ke Sheet...';
+                    await callGasApi({ action: 'saveProfile', profile: storeProfile });
+                    if (isUrlChanged) {
+                        await syncFromGoogleSheet(false);
+                    }
+                    showToast('Profil usaha & koneksi Google Sheets tersimpan!');
+                } catch (err) {
+                    showToast('Profil tersimpan lokal, cek URL API: ' + err.message, 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = origText;
+                }
+            } else {
+                showToast('Profil usaha berhasil disimpan!');
+            }
+
             closeSettingsModal();
             if (activeTab !== 'history') renderPreview();
-            showToast('Profil usaha berhasil disimpan!');
         }
 
         function applyStoreBranding() {
@@ -1989,8 +2179,12 @@
         // ==========================================
         window.addEventListener('DOMContentLoaded', () => {
             applyStoreBranding();
+            updateDatabaseIndicator();
             updateHistoryBadge();
             switchTab('service');
+            if (gasApiUrl) {
+                syncFromGoogleSheet(false);
+            }
         });
     </script>
 </body>
