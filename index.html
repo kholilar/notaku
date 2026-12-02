@@ -447,9 +447,7 @@
 
     <!-- APPLICATION JAVASCRIPT -->
     <script>
-        // ==========================================
-        // 1. STATE & STORAGE CONFIGURATION
-        // ==========================================
+
         const DEFAULT_GAS_API_URL = '';
 
         const STORAGE_KEYS = {
@@ -625,9 +623,6 @@
             };
         }
 
-        // ==========================================
-        // 2. FORMATTING UTILITIES
-        // ==========================================
         function formatRupiah(amount) {
             const num = Number(amount) || 0;
             return 'Rp ' + num.toLocaleString('id-ID');
@@ -677,9 +672,6 @@
             }, 3200);
         }
 
-        // ==========================================
-        // 3. TAB & NAVIGATION CONTROLLER
-        // ==========================================
         function switchTab(tab) {
             activeTab = tab;
 
@@ -757,9 +749,6 @@
             if (notify) showToast('Formulir baru siap diisi', 'info');
         }
 
-        // ==========================================
-        // 4. DYNAMIC FORM RENDERING & BINDINGS
-        // ==========================================
         function updateField(field, value) {
             formStates[activeTab][field] = value;
             if (activeTab === 'sales' && field === 'paymentStatus' && value === 'Lunas') {
@@ -1159,9 +1148,6 @@
             }
         }
 
-        // ==========================================
-        // 5. CALCULATION ENGINE
-        // ==========================================
         function calculateTotals(type, state) {
             if (type === 'service') {
                 const subtotal = state.items.reduce((sum, i) => sum + ((i.qty || 0) * (i.price || 0)), 0);
@@ -1183,9 +1169,6 @@
             }
         }
 
-        // ==========================================
-        // 6. LIVE PREVIEW RENDERER (A4/A5 & THERMAL + WATERMARK)
-        // ==========================================
         function getTermsForType(type) {
             if (type === 'sales') return storeProfile.termsSales || '';
             if (type === 'digital') return storeProfile.termsDigital || '';
@@ -1629,9 +1612,6 @@
             `;
         }
 
-        // ==========================================
-        // 7. DOWNLOAD IMAGE, PDF & PRINT ENGINE
-        // ==========================================
         function ensureHtml2Canvas() {
             return new Promise((resolve, reject) => {
                 if (typeof window.html2canvas !== 'undefined') {
@@ -1858,9 +1838,7 @@
             }
         }
 
-        // ==========================================
-        // 8. WHATSAPP SHARE GENERATOR
-        // ==========================================
+
         function sendToWhatsApp() {
             const state = formStates[activeTab];
             const totals = calculateTotals(activeTab, state);
@@ -1927,9 +1905,6 @@
             window.open(waUrl, '_blank');
         }
 
-        // ==========================================
-        // 9. GOOGLE SHEETS SYNC, HISTORY & JSON BACKUP
-        // ==========================================
         function updateDatabaseIndicator() {
             const badge = document.getElementById('db-status-badge');
             const syncBtn = document.getElementById('btn-sync-sheet');
@@ -2412,9 +2387,6 @@
             document.getElementById('nav-store-name').textContent = storeProfile.name;
         }
 
-        // ==========================================
-        // 11. INITIALIZATION
-        // ==========================================
         window.addEventListener('DOMContentLoaded', () => {
             applyStoreBranding();
             updateDatabaseIndicator();
